@@ -39,7 +39,7 @@
       if (!config.respostaAtiva) return 'A resposta automática está desativada.';
       const horario = `${config.horarioBrasilia}, horário de Brasília`;
       if (config.dentroDoExpediente) return `Expediente aberto (${horario}). A resposta automática será enviada fora do expediente.`;
-      return `Fora do expediente (${horario}). A resposta automática é enviada na primeira mensagem de cada conversa nesse período.`;
+      return `Fora do expediente (${horario}). O chat mostra o aviso ao abrir um atendimento novo ou na primeira mensagem de um atendimento já aberto nesse período.`;
     }
 
     form.addEventListener('change', event => {
