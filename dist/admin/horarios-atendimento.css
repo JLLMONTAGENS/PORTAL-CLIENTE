@@ -1,0 +1,49 @@
+.attendance-hours[hidden], #attendance-scheduler-tip[hidden] { display: none; }
+.attendance-hours .attendance-check, .attendance-day > label:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.attendance-hours input[type="checkbox"] { width: auto; }
+.attendance-hours label > textarea { display: block; margin-top: 6px; }
+.attendance-day {
+  display: grid;
+  grid-template-columns: minmax(118px, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid #e3e8ef;
+}
+.attendance-day label { font-size: .85rem; }
+.attendance-day input:disabled { opacity: .45; }
+.attendance-scheduler-tip { padding: 12px; background: #fff4e7; border-radius: 8px; }
+.attendance-queue-actions, .attendance-reminder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.attendance-reminders {
+  width: min(720px, calc(100% - 28px));
+  max-height: 90dvh;
+  padding: clamp(16px, 4vw, 28px);
+  border: 0;
+  border-radius: 16px;
+  color: #182947;
+}
+.attendance-reminders::backdrop { background: #13273caa; }
+.attendance-reminders h2 { margin-top: 0; }
+.attendance-reminders-header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+.attendance-reminder {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  margin-top: 10px;
+  background: #f3f6fa;
+  border-radius: 10px;
+}
+.attendance-reminder small { display: block; margin-top: 4px; }
+.attendance-reminder a { color: #162b55; font-weight: 700; padding: 8px; }

@@ -39,6 +39,7 @@ const handlers={
   'montador-documento-revisao':()=>require('../../../api/admin/montador-documento-revisao'),
   'servico-foto':()=>require('../../../api/admin/servico-foto'),
   'smtp-settings':()=>require('../../_admin-legacy/smtp-settings'),
+  'horarios-atendimento':()=>require('../../../api/admin/horarios-atendimento'),
   'montador-pagamentos':()=>require('../../../api/admin/montador-pagamentos'),
   'montador-cnab':()=>require('../../../api/admin/montador-cnab')
 };

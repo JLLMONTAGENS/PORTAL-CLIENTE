@@ -36,10 +36,11 @@ module.exports=async function handler(req,res){
       {key:'service_finished',label:'Serviço concluído',description:serviceFinished?'O montador concluiu o serviço. O atendimento continua aberto para pagamento e suporte.':'Aguardando a conclusão do serviço.',state:serviceFinished?'complete':arrived?'current':'pending',occurredAt:serviceFinished},
       cancelled
         ?{key:'cancelled',label:'Atendimento cancelado',description:'Este atendimento foi encerrado.',state:'complete',occurredAt:cancelled}
-        :{key:'attendance_finished',label:'Atendimento finalizado',description:attendanceFinished?'A equipe JLL encerrou o atendimento.':'A equipe continuará disponível até concluir pagamento e suporte.',state:attendanceFinished?'complete':serviceFinished?'current':'pending',occurredAt:attendanceFinished}
+        :{key:'attendance_finished',label:'Atendimento finalizado',description:conversation.encerrado_inatividade_em?'O atendimento foi encerrado por falta de resposta.':attendanceFinished?'A equipe JLL encerrou o atendimento.':'A equipe continuará disponível até concluir pagamento e suporte.',state:attendanceFinished?'complete':serviceFinished?'current':'pending',occurredAt:attendanceFinished}
     ];
     let currentStatus='Atendimento em andamento';
     if(cancelled)currentStatus='Atendimento cancelado';
+    else if(conversation.encerrado_inatividade_em)currentStatus='Encerrado por inatividade';
     else if(attendanceFinished)currentStatus='Atendimento finalizado';
     else if(serviceFinished)currentStatus='Serviço concluído · atendimento aberto';
     else if(arrived)currentStatus='Profissional no local';
