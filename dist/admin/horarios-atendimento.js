@@ -34,6 +34,14 @@
       }
     }
 
+    function absenceStatus(config) {
+      if (!config.respostaInstalada) return 'A resposta automática aguarda a instalação da migração no banco usado pelo portal.';
+      if (!config.respostaAtiva) return 'A resposta automática está desativada.';
+      const horario = `${config.horarioBrasilia}, horário de Brasília`;
+      if (config.dentroDoExpediente) return `Expediente aberto (${horario}). A resposta automática será enviada fora do expediente.`;
+      return `Fora do expediente (${horario}). A resposta automática é enviada na primeira mensagem de cada conversa nesse período.`;
+    }
+
     form.addEventListener('change', event => {
       if (event.target.name.startsWith('open-')) toggleDay(event.target.name.slice(5));
     });
@@ -52,7 +60,7 @@
       }
       if (!agendadorConfigurado) document.querySelector('#attendance-scheduler-tip').hidden = false;
       form.hidden = false;
-      message.textContent = '';
+      message.textContent = absenceStatus(configuracao);
     }).catch(error => { message.textContent = error.message; });
 
     form.addEventListener('submit', async event => {
@@ -74,8 +82,8 @@
       save.disabled = true;
       message.textContent = 'Salvando…';
       try {
-        await api('', { method: 'PUT', headers, body: JSON.stringify(settings) });
-        message.textContent = 'Horários e preferências salvos.';
+        const { configuracao } = await api('', { method: 'PUT', headers, body: JSON.stringify(settings) });
+        message.textContent = `Horários e preferências salvos. ${absenceStatus(configuracao)}`;
       } catch (error) {
         message.textContent = error.message;
       } finally {

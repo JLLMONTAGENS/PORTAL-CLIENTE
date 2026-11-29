@@ -27,6 +27,26 @@ function validateSettings(body) {
   return { horarios, feriados: [...new Set(feriados)].sort(), mensagem, respostaAtiva, inatividadeAtiva };
 }
 
+async function loadSettings(sql) {
+  const [settings] = await sql`
+    SELECT horarios, feriados::text[] AS feriados, mensagem_ausencia AS mensagem,
+      resposta_ativa AS "respostaAtiva", inatividade_desde IS NOT NULL AS "inatividadeAtiva",
+      EXISTS (
+        SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('mensagens')
+          AND tgname = 'mensagens_responder_ausencia' AND tgenabled IN ('O', 'A')
+          AND tgfoid = to_regprocedure('responder_ausencia_atendimento()')
+      ) AS "respostaInstalada",
+      COALESCE(NOT (local.agora::date = ANY(feriados))
+        AND local.agora::time >= (turno.periodo ->> 0)::time
+        AND local.agora::time < (turno.periodo ->> 1)::time, false) AS "dentroDoExpediente",
+      to_char(local.agora, 'DD/MM/YYYY HH24:MI') AS "horarioBrasilia"
+    FROM configuracao_atendimento
+    CROSS JOIN LATERAL (SELECT now() AT TIME ZONE 'America/Sao_Paulo' AS agora) local
+    CROSS JOIN LATERAL (SELECT horarios -> extract(isodow FROM local.agora)::int::text AS periodo) turno
+    WHERE id`;
+  return settings;
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   try {
@@ -101,9 +121,7 @@ module.exports = async function handler(req, res) {
 
     if (!isAdministrator(user)) return res.status(403).json({ error: 'Acesso exclusivo de administradores.' });
     if (req.method === 'GET') {
-      const [configuracao] = await sql`SELECT horarios, feriados::text[] AS feriados,
-        mensagem_ausencia AS mensagem, resposta_ativa AS "respostaAtiva",
-        inatividade_desde IS NOT NULL AS "inatividadeAtiva" FROM configuracao_atendimento WHERE id`;
+      const configuracao = await loadSettings(sql);
       return res.status(200).json({ configuracao, agendadorConfigurado: Boolean(process.env.ATENDIMENTO_CRON_SECRET) });
     }
     if (req.method === 'PUT') {
@@ -114,7 +132,7 @@ module.exports = async function handler(req, res) {
         mensagem_ausencia = ${settings.mensagem}, resposta_ativa = ${settings.respostaAtiva},
         inatividade_desde = CASE WHEN ${settings.inatividadeAtiva} THEN coalesce(inatividade_desde, now()) ELSE NULL END
         WHERE id`;
-      return res.status(200).json({ salvo: true });
+      return res.status(200).json({ salvo: true, configuracao: await loadSettings(sql) });
     }
     return res.status(405).json({ error: 'Método não permitido.' });
   } catch (error) {
