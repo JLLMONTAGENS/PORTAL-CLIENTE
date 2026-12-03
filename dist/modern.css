@@ -82,7 +82,72 @@ a:focus-visible,button:focus-visible,summary:focus-visible,input:focus-visible{o
 .service-card.featured{border-color:rgba(230,126,34,.38);box-shadow:0 14px 38px rgba(230,126,34,.08)}
 .service-card:hover{transform:translateY(-4px);box-shadow:0 18px 42px rgba(26,43,76,.09)}
 .service-icon,.dark .service-icon{width:48px;height:48px;border:0;border-radius:13px;background:#FFF0E4;color:var(--gold);font-size:1.35rem}
-.card-no{right:25px;top:27px;font-family:var(--sans);font-size:.78rem;color:#98A2B3;font-weight:750}
+.instagram-section{padding-top:clamp(24px,4vw,56px)}
+.instagram-banner{
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;
+  gap:clamp(12px,2.6vw,30px);
+  padding:clamp(16px,4vw,40px);
+  border-radius:var(--radius);
+  background:linear-gradient(120deg,var(--ink),var(--ink-2));
+  color:#fff;
+}
+.instagram-icon{
+  display:grid;
+  place-items:center;
+  width:clamp(44px,8vw,66px);
+  aspect-ratio:1;
+  border-radius:14px;
+  background:linear-gradient(35deg,#9b3e18,#ac2c70 55%,#653a9c);
+}
+.instagram-icon span{
+  position:relative;
+  display:grid;
+  place-items:center;
+  width:55%;
+  aspect-ratio:1;
+  border:2px solid currentColor;
+  border-radius:30%;
+}
+.instagram-icon span::before{
+  content:"";
+  width:46%;
+  aspect-ratio:1;
+  border:2px solid currentColor;
+  border-radius:50%;
+}
+.instagram-icon span::after{
+  content:"";
+  position:absolute;
+  top:11%;
+  right:11%;
+  width:11%;
+  aspect-ratio:1;
+  border-radius:50%;
+  background:currentColor;
+}
+.instagram-copy h2{margin:0;font-size:clamp(1.15rem,3vw,1.8rem);line-height:1.2}
+.instagram-copy p{margin:6px 0 0;color:#e1e8f3;font-size:.95rem;line-height:1.45}
+.instagram-follow{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  min-height:46px;
+  padding:9px 15px;
+  border-radius:10px;
+  background:#fff;
+  color:var(--ink);
+  font-size:.9rem;
+  font-weight:800;
+}
+.instagram-follow:hover,.instagram-follow:focus-visible{background:#fff0df;color:var(--ink)}
+.instagram-follow:focus-visible{outline-color:#ffd29b}
+@media(max-width:620px){
+  .instagram-banner{grid-template-columns:auto minmax(0,1fr)}
+  .instagram-follow{grid-column:1/-1}
+}
 .service-card h3{margin:32px 0 12px;font-size:1.3rem}
 .service-card p,.dark p{color:#667085;line-height:1.7}
 .service-card ul,.dark ul{border-color:var(--line)}
@@ -213,7 +278,7 @@ footer{background:#111F39;padding-top:52px}
   .hero h1{font-size:clamp(2.65rem,13vw,3.55rem);line-height:1.02}
   .hero-lead{font-size:1rem}
   .hero-actions{gap:12px}
-  .trust-list{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:36px}
+  .trust-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:36px}
   .trust-list li{min-width:0;padding:10px;display:block}
   .trust-list strong{font-size:1.25rem}
   .trust-list span{font-size:.57rem}
