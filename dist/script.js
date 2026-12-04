@@ -2,18 +2,28 @@ const jllConversions=(()=>{
   const storagePrefix='jll-google-ads-conversion:';
   const hasAlreadyFired=key=>{try{return sessionStorage.getItem(`${storagePrefix}${key}`)==='1'}catch(_){return false}};
   const remember=key=>{try{sessionStorage.setItem(`${storagePrefix}${key}`,'1')}catch(_){}}
-  const emitOnce=(key,origin)=>{
+  const emitOnce=(eventName, key, origin)=>{
     if(!key||hasAlreadyFired(key))return false;
     window.dataLayer=window.dataLayer||[];
     window.gtag=window.gtag||function(){window.dataLayer.push(arguments)};
-    window.gtag('event','click_whatsapp',{conversion_origin:origin,send_to:'G-VHS20ZGDH3'});
+    window.gtag('event',eventName,{conversion_origin:origin,send_to:'G-VHS20ZGDH3'});
     remember(key);
     return true;
   };
   return {
-    trackNewConversation:conversationId=>emitOnce(`new_chat_conversation:${conversationId}`,'new_chat_conversation')
+    trackNewConversation(conversationId) {
+      return emitOnce('chat_conversation_created', `new_chat_conversation:${conversationId}`, 'new_chat_conversation');
+    },
+    trackFirstCustomerMessage(conversationId, message, previousMessages) {
+      if (!conversionIsCustomerMessage(message) || previousMessages.some(conversionIsCustomerMessage)) return false;
+      return emitOnce('generate_lead', `chat_first_message:${conversationId}`, 'chat_first_message');
+    }
   };
 })();
+
+function conversionIsCustomerMessage(message) {
+  return Boolean(message?.id) && String(message.sender_type).toUpperCase() === 'CLIENTE';
+}
 
 const areas={
   capital:{kicker:'RIO DE JANEIRO — CAPITAL',title:'Da Zona Sul à Zona Oeste',copy:'Atendimento em bairros residenciais e comerciais de toda a cidade.',places:['Barra da Tijuca','Recreio dos Bandeirantes','Jacarepaguá','Tijuca','Vila Isabel','Méier','Madureira','Campo Grande','Bangu','Copacabana','Ipanema','Leblon','Botafogo','Flamengo','Laranjeiras','Centro','Santa Teresa','Ilha do Governador']},
@@ -70,9 +80,68 @@ document.querySelectorAll('details').forEach(item=>item.addEventListener('toggle
   const renderConversation = () => { composer.hidden = false; ticket.hidden = false; ticket.textContent = `Atendimento #${state.conversation.ticketNumber}`; body.innerHTML = `<div class="chat-messages">${state.messages.map(message => { const senderType=String(message.sender_type||'').toUpperCase(); const senderClass=senderType==='ATENDENTE'?'from-attendant':senderType==='CLIENTE'?'from-client':'from-system'; const content = message.attachment_id ? renderAttachment(message) : renderMessageContent(message,senderType); const sender=senderType==='ATENDENTE'&&message.sender_name?`${escapeHtml(message.sender_name)} · `:''; return `<div class="chat-message ${senderClass}">${content}<small>${sender}${new Date(message.created_at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</small></div>`; }).join('')}</div>`; const scrollToLatest=()=>{body.scrollTo({top:body.scrollHeight,left:0,behavior:'auto'});jumpButton.hidden=true}; scrollToLatest();requestAnimationFrame(scrollToLatest);body.querySelectorAll('img').forEach(image=>image.addEventListener('load',scrollToLatest,{once:true})) };  const request = async (url, payload) => { const response = await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}); const data = await response.json().catch(()=>({})); if(!response.ok){ const error=new Error(data.error || 'Não foi possível concluir.'); error.status=response.status; throw error; } return data; };
   const loadMessages = async ({initial=false}={}) => { const previousKey=state.messages.map(message=>`${message.id||''}:${message.created_at||''}`).join('|'),previousQuote=JSON.stringify(state.quote||null),previousCount=state.messages.length;const data = await request('/api/conversations/resume',{phone:state.conversation.phone});const nextMessages=data.messages||[];const nextKey=nextMessages.map(message=>`${message.id||''}:${message.created_at||''}`).join('|');state.conversation=data.conversation;state.quote=data.quote||null;saveConversation();if(!initial&&previousKey===nextKey&&previousQuote===JSON.stringify(state.quote||null))return;state.messages=nextMessages;renderConversation({initial,showJump:!initial&&nextMessages.length>previousCount}); };
   el.addEventListener('click', async event => { const acceptButton=event.target.closest('[data-accept-quote]');if(acceptButton){acceptButton.disabled=true;acceptButton.textContent='Confirmando…';try{await request('/api/conversations/accept-quote',{conversationId:state.conversation.id,phone:state.conversation.phone});await loadMessages({initial:true})}catch(exception){acceptButton.disabled=false;acceptButton.textContent='Aceitar orçamento';window.jllToast?.(exception.message)||console.error(exception)}return} const imageButton=event.target.closest('.chat-image-message'); if(imageButton){ const viewer=document.createElement('div'); viewer.className='chat-image-viewer'; viewer.innerHTML=`<button type="button" aria-label="Fechar imagem">×</button><img src="${imageButton.dataset.imageUrl}" alt="Imagem ampliada">`; viewer.onclick=()=>viewer.remove(); document.body.appendChild(viewer); return; } const action = event.target.closest('[data-action]')?.dataset.action; if(action) return formView(action); if(event.target.closest('.chat-back')) return renderHome(); const submit = event.target.closest('[data-submit]'); if(!submit) return; const form = event.target.closest('.chat-form-view'); const error = form.querySelector('.chat-error'); submit.disabled = true; error.textContent = ''; try { const phone=form.querySelector('[name="customerPhone"]').value; if(submit.dataset.submit === 'resume'){ const data=await request('/api/conversations/resume',{phone}); state.conversation=data.conversation; state.messages=data.messages || []; state.quote=data.quote||null; saveConversation(); renderConversation({initial:true}); } else { const data=await request('/api/conversations/create',{name:form.querySelector('[name="customerName"]').value,phone}); if(data.existing){ error.textContent='Já existe um atendimento aberto para este telefone. Recuperar atendimento?'; const confirm=document.createElement('button'); confirm.type='button'; confirm.className='chat-primary'; confirm.textContent='Continuar atendimento'; confirm.onclick=async()=>{state.conversation=data.conversation; await loadMessages({initial:true});}; form.appendChild(confirm); } else { state.conversation=data.conversation; state.messages=[{sender_type:'system',body:data.message,created_at:new Date().toISOString()}]; state.quote=null; saveConversation(); jllConversions.trackNewConversation(data.conversation.id); renderConversation({initial:true}); } } } catch(exception){ error.textContent=exception.message; submit.disabled=false; if(submit.dataset.submit === 'resume' && exception.status === 404){ const phone=form.querySelector('[name="customerPhone"]').value; const newButton=document.createElement('button'); newButton.type='button'; newButton.className='chat-primary'; newButton.textContent='Abrir novo atendimento'; newButton.onclick=()=>{formView('new'); body.querySelector('[name="customerPhone"]').value=phone;}; form.appendChild(newButton); } } });
-  composer.addEventListener('submit', async event => { event.preventDefault(); const input=composer.elements.message; const value=input.value.trim(); if(!value || !state.conversation) return; input.disabled=true; try { const data=await request('/api/conversations/message',{conversationId:state.conversation.id,body:value}); state.messages.push(data.message); saveConversation(); input.value=''; renderConversation({initial:false,showJump:true}); await loadMessages().catch(()=>{}); } catch(exception){ alert(exception.message); } finally { input.disabled=false; input.focus(); } });
+  const recordCustomerMessage = (conversationId, message) => {
+    if (state.conversation?.id !== conversationId) return;
+    // The chat refresh can fetch the confirmed message before the send request returns.
+    const previousMessages = state.messages.filter(item => item.id !== message.id);
+    if (!state.messages.some(item => item.id === message.id)) state.messages.push(message);
+    try {
+      jllConversions.trackFirstCustomerMessage(conversationId, message, previousMessages);
+    } catch (error) {
+      console.warn('Não foi possível registrar a conversão do chat.', error);
+    }
+    saveConversation();
+    renderConversation({initial:false, showJump:true});
+  };
+  composer.addEventListener('submit', async event => {
+    event.preventDefault();
+    const input = composer.elements.message;
+    const value = input.value.trim();
+    const conversationId = state.conversation?.id;
+    if (!value || !conversationId || input.disabled) return;
+    input.disabled = true;
+    try {
+      const data = await request('/api/conversations/message', {conversationId, body:value});
+      input.value = '';
+      recordCustomerMessage(conversationId, data.message);
+      await loadMessages().catch(() => {});
+    } catch (error) {
+      alert(error.message);
+    } finally {
+      input.disabled = false;
+      input.focus();
+    }
+  });
   const prepareImage = file => new Promise((resolve,reject)=>{ const reader=new FileReader(); reader.onerror=reject; reader.onload=()=>{ const image=new Image(); image.onerror=reject; image.onload=async()=>{ const limit=1600; const scale=Math.min(1,limit/Math.max(image.naturalWidth,image.naturalHeight)); const canvas=document.createElement('canvas'); canvas.width=Math.max(1,Math.round(image.naturalWidth*scale)); canvas.height=Math.max(1,Math.round(image.naturalHeight*scale)); canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height); const qualities=[.86,.74,.62,.5,.4]; let blob=null; for(const quality of qualities){ blob=await new Promise(done=>canvas.toBlob(done,'image/jpeg',quality)); if(blob && blob.size<=2.8*1024*1024) break; } if(!blob) return reject(new Error('Não foi possível preparar a imagem.')); const fileReader=new FileReader(); fileReader.onload=()=>resolve({data:String(fileReader.result).split(',')[1],mimeType:'image/jpeg',fileName:file.name.replace(/\.[^.]+$/,'')+'.jpg'}); fileReader.onerror=reject; fileReader.readAsDataURL(blob); }; image.src=String(reader.result); }; reader.readAsDataURL(file); });
-  const sendImageFile = async file => { if(!file||!state.conversation)return; const imageLike=file.type.startsWith('image/')||/\.(jpe?g|png|webp|heic|heif)$/i.test(file.name);if(!imageLike){alert('Escolha uma imagem.');return} [attachButton,cameraButton].forEach(button=>{button.setAttribute('aria-disabled','true');button.setAttribute('aria-busy','true')});try{const prepared=await prepareImage(file);const data=await request('/api/conversations/photo',{conversationId:state.conversation.id,fileName:prepared.fileName,mimeType:prepared.mimeType,data:prepared.data});state.messages.push(data.message);saveConversation();renderConversation({initial:false,showJump:true});await loadMessages().catch(()=>{})}catch(exception){alert(exception.message)}finally{[attachButton,cameraButton].forEach(button=>{button.removeAttribute('aria-disabled');button.removeAttribute('aria-busy')});filePicker.value='';cameraPicker.value=''} };
+  const sendImageFile = async file => {
+    const conversationId = state.conversation?.id;
+    if (!file || !conversationId) return;
+    const imageLike = file.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name);
+    if (!imageLike) {
+      alert('Escolha uma imagem.');
+      return;
+    }
+    const buttons = [attachButton, cameraButton];
+    buttons.forEach(button => {
+      button.setAttribute('aria-disabled', 'true');
+      button.setAttribute('aria-busy', 'true');
+    });
+    try {
+      const prepared = await prepareImage(file);
+      const data = await request('/api/conversations/photo', {...prepared, conversationId});
+      recordCustomerMessage(conversationId, data.message);
+      await loadMessages().catch(() => {});
+    } catch (error) {
+      alert(error.message);
+    } finally {
+      buttons.forEach(button => {
+        button.removeAttribute('aria-disabled');
+        button.removeAttribute('aria-busy');
+      });
+      filePicker.value = '';
+      cameraPicker.value = '';
+    }
+  };
   filePicker.addEventListener('change',()=>sendImageFile(filePicker.files?.[0]));
   cameraPicker.addEventListener('change',()=>sendImageFile(cameraPicker.files?.[0]));body.addEventListener('wheel',()=>{userNavigated=true},{passive:true});body.addEventListener('touchstart',()=>{userNavigated=true},{passive:true});body.addEventListener('pointerdown',()=>{userNavigated=true},{passive:true});body.addEventListener('scroll',()=>{if(!ticket.hidden)jumpButton.hidden=body.scrollHeight-body.clientHeight-body.scrollTop<=12},{passive:true});jumpButton.addEventListener('click',()=>{body.scrollTo({top:body.scrollHeight,left:0,behavior:'auto'});jumpButton.hidden=true});launcher.addEventListener('click',()=>setOpen(true)); el.querySelector('.chat-close').addEventListener('click',()=>setOpen(false)); renderHome();if(new URLSearchParams(location.search).get('chat')==='1'){setOpen(true);history.replaceState({},'',location.pathname+location.hash)}
 })();
