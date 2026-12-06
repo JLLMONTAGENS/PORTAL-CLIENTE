@@ -25,6 +25,32 @@ async function prepareIOSAttachment(file){
     URL.revokeObjectURL(url);
   }
 }
+const whatsappHookDialog = $('#whatsapp-hook-dialog');
+const whatsappHookMessage = $('#whatsapp-hook-message');
+const whatsappHookLink = whatsappHookDialog?.querySelector('.whatsapp-hook-open');
+const whatsappHookFeedback = whatsappHookDialog?.querySelector('.whatsapp-hook-feedback');
+function openWhatsAppHook({ message, whatsappUrl }) {
+  whatsappHookMessage.value = message;
+  whatsappHookLink.href = whatsappUrl;
+  whatsappHookLink.target = APP_MODE ? '_self' : '_blank';
+  whatsappHookFeedback.textContent = '';
+  if (!whatsappHookDialog.open) whatsappHookDialog.showModal();
+}
+whatsappHookDialog?.addEventListener('close', () => {
+  whatsappHookMessage.value = '';
+  whatsappHookLink.removeAttribute('href');
+  whatsappHookFeedback.textContent = '';
+});
+whatsappHookDialog?.querySelector('.whatsapp-hook-copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(whatsappHookMessage.value);
+    whatsappHookFeedback.textContent = 'Mensagem copiada.';
+  } catch {
+    whatsappHookMessage.focus();
+    whatsappHookMessage.select();
+    whatsappHookFeedback.textContent = 'Use a opção de copiar do seu dispositivo.';
+  }
+});
 let systemDialogResolver=null;
 function closeSystemDialog(result){$('#system-dialog').hidden=true;const resolve=systemDialogResolver;systemDialogResolver=null;if(resolve)resolve(result)}
 function openSystemDialog({title='Confirmar ação',message='',confirmLabel='Confirmar',cancelLabel='Cancelar'}={}){$('#system-dialog-title').textContent=title;$('#system-dialog-message').textContent=message;$('#system-dialog-confirm').textContent=confirmLabel;$('#system-dialog-cancel').textContent=cancelLabel||'';$('#system-dialog-cancel').hidden=!cancelLabel;$('#system-dialog').hidden=false;setTimeout(()=>$('#system-dialog-confirm').focus(),30);return new Promise(resolve=>{systemDialogResolver=resolve})}
@@ -111,6 +137,7 @@ function applySearchFilter(){const term=$('#search').value.trim().toLowerCase();
 function stopLiveUpdates(){clearInterval(state.queueTimer);clearInterval(state.conversationTimer);state.queueTimer=null;state.conversationTimer=null}
 function startLiveUpdates(){stopLiveUpdates();window.jllOperationsHeartbeat?.();state.queueTimer=setInterval(()=>{if(!document.hidden&&state.user){window.jllOperationsHeartbeat?.();if(state.currentView==='attendances')loadConversations({silent:true});if(state.currentView==='quotes')loadQuotes({silent:true});window.jllRefreshOperationalView?.(state.currentView)}},QUEUE_REFRESH_MS);state.conversationTimer=setInterval(()=>{if(!document.hidden&&state.user&&state.currentConversation&&isAttendanceView())openConversation(state.currentConversation,{initial:false,silent:true,forceNetwork:true})},CONVERSATION_REFRESH_MS)}
 function clearSessionState(){
+  $('#whatsapp-hook-dialog')?.close();
   stopLiveUpdates();
   Object.assign(state,{status:'PENDENTE',lastAttendanceStatus:'PENDENTE',user:null,currentView:'attendances',currentConversation:null,staff:[],assemblers:[],users:[],quotes:[],history:[],quoteAssemblers:[],quoteAttendants:[],paymentSettings:[],currentQuote:null,quotePage:1,selectedAssemblerPayments:new Set(),canGenerateAssemblerPayments:false,queueSignature:'',conversationSignature:'',quotesSignature:'',queueCache:{},queueRequests:{},conversationCache:{},conversationRequests:{},prefetchedQueues:false,conversationLoading:false,quotesLoading:false,historyLoading:false,conversationTask:null});
   ['#users-list','#payment-providers','#quotes-list','#history-list','#supervision-online','#supervision-offline','#supervision-attendances','#supervision-conversation'].forEach(selector=>$(selector)?.replaceChildren());
@@ -268,6 +295,27 @@ async function openConversation(id,{initial=true,restoreScrollTop=null,silent=fa
     if(data.orcamento&&!permissions.podeAtribuirMontador){conversationPane.querySelector('.assembler-select')?.remove();conversationPane.querySelector('.assign-assembler-button')?.remove()}
     if(data.orcamento&&!data.orcamento.aceito_cliente_em&&data.orcamento.status_orcamento!=='CANCELADO'){statusBadge.textContent='Pendente de aceite';statusBadge.className='conversation-status status-pendente';actions?.insertAdjacentHTML('beforeend','<p class="assignment-blocked">A atribuição será liberada após o aceite do cliente.</p>')}
     if(data.orcamento&&permissions.podeCancelarOrcamento)actions?.insertAdjacentHTML('beforeend','<button type="button" class="cancel-quote-button ghost">Cancelar somente o orçamento</button>');
+    if (permissions.podeResponder && whatsappHookDialog) {
+      const hookButton = document.createElement('button');
+      hookButton.type = 'button';
+      hookButton.className = 'ghost';
+      hookButton.textContent = 'Gancho WhatsApp';
+      actions.append(hookButton);
+      hookButton.addEventListener('click', async () => {
+        hookButton.disabled = true;
+        try {
+          const hook = await api('/api/admin/whatsapp-hook', {
+            method: 'POST', headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({ atendimentoId: id })
+          });
+          if (state.currentConversation === id && state.user && hookButton.isConnected) openWhatsAppHook(hook);
+        } catch (error) {
+          showError(error);
+        } finally {
+          hookButton.disabled = false;
+        }
+      });
+    }
     conversationPane.dataset.contextSignature=contextSignature;
     document.body.classList.add('mobile-conversation-open');
     const messageBox=conversationPane.querySelector('.conversation-messages');

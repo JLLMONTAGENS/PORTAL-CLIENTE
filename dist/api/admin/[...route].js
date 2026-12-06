@@ -23,6 +23,7 @@ const handlers={
   'chat-interno':()=>require('../../../api/admin/chat-interno'),
   'chat-interno-anexo':()=>require('../../../api/admin/chat-interno-anexo'),
   'push-status':()=>require('../../../api/admin/push-status'),
+  'whatsapp-hook':()=>require('../../../api/admin/whatsapp-hook'),
   assemblers:()=>require('../../_admin-legacy/assemblers'),
   quote:()=>require('../../../api/admin/quote'),
   quotes:()=>require('../../../api/admin/quotes'),

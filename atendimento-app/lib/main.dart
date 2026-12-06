@@ -115,7 +115,9 @@ class _AtendimentoWebViewState extends State<AtendimentoWebView> {
           },
           onNavigationRequest: (request) async {
             final uri = Uri.tryParse(request.url);
-            if (uri != null && _isExternalPayment(uri.host)) {
+            if (uri != null &&
+                (_isExternalPayment(uri.host) ||
+                    (uri.scheme == 'https' && uri.host == 'wa.me'))) {
               await launchUrl(uri, mode: LaunchMode.externalApplication);
               return NavigationDecision.prevent;
             }
