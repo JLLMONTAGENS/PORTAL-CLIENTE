@@ -28,3 +28,8 @@ module.exports = async function handler(req, res) {
     const message = `Olá${name ? ` ${name}` : ''}\n\nVolte ao nosso chat oficial para continuar o seu atendimento.\nClique no link abaixo\n${link}`;
     const whatsappUrl = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
     return res.status(200).json({ message, whatsappUrl });
+  } catch (error) {
+    console.error('Gancho WhatsApp', error);
+    return res.status(500).json({ error: 'Não foi possível preparar a mensagem.' });
+  }
+};
