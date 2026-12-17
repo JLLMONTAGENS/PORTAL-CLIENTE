@@ -58,8 +58,18 @@ document.querySelectorAll('details').forEach(item=>item.addEventListener('toggle
   const storageKey = 'jll-chat-conversation';
   const state = { conversation: null, messages: [], quote: null, resumeToken: null };
   const saved = localStorage.getItem(storageKey);
-  if (saved) { try { const session = JSON.parse(saved); if (session.conversation && session.expiresAt > Date.now()) { state.conversation = session.conversation; state.resumeToken = session.resumeToken || null; } else localStorage.removeItem(storageKey); } catch (_) { localStorage.removeItem(storageKey); } }
-  const saveConversation = () => { if (state.conversation) localStorage.setItem(storageKey, JSON.stringify({ conversation: state.conversation, resumeToken: state.resumeToken, expiresAt: Date.now() + 15 * 60 * 1000 })); };
+  if (saved) {
+    try {
+      const { conversation } = JSON.parse(saved);
+      if (conversation?.id && conversation.phone) state.conversation = conversation;
+      else localStorage.removeItem(storageKey);
+    } catch {
+      localStorage.removeItem(storageKey);
+    }
+  }
+  const saveConversation = () => {
+    if (state.conversation) localStorage.setItem(storageKey, JSON.stringify({conversation: state.conversation}));
+  };
   const el = document.createElement('div');
   el.innerHTML = `<button class="chat-launcher" type="button" aria-label="Abrir chat para solicitar orçamento"><span class="whatsapp-logo" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.198.297-.767.966-.94 1.164-.173.198-.347.223-.644.074-.297-.148-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479s1.065 2.875 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.892-9.884a9.8 9.8 0 0 1 7.021 2.91 9.79 9.79 0 0 1 2.898 7.02c-.002 5.45-4.437 9.884-9.893 9.884m8.413-18.297A11.82 11.82 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.9 11.9 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.82 11.82 0 0 0-3.48-8.413Z"/></svg></span><strong>SOLICITE SEU ORÇAMENTO</strong></button>
     <section class="chat-panel" aria-label="Chat JLL Montagens" hidden>
@@ -85,22 +95,24 @@ document.querySelectorAll('details').forEach(item=>item.addEventListener('toggle
     body.prepend(notice);
   };
   const refreshChat = initial => {
-    const token = state.resumeToken;
-    return loadMessages({initial}).catch(error => {
-      if (token !== state.resumeToken) return;
-      if (token && (initial || [404, 410].includes(error.status))) showResumeError(error);
-      else if (initial && !token) renderHome();
+    const token = state.resumeToken, conversationId = state.conversation?.id;
+    return loadMessages({initial: initial || ticket.hidden}).catch(error => {
+      if (token !== state.resumeToken || conversationId !== state.conversation?.id) return;
+      if (error.status === 404 || (token && error.status === 410)) {
+        showResumeError(error);
+      } else if (ticket.hidden) {
+        body.innerHTML = '<p class="chat-error" role="status">Não foi possível carregar seu atendimento. Tentando novamente…</p>';
+      }
     });
   };
-  const setOpen = open => { panel.hidden = !open; launcher.setAttribute('aria-expanded', String(open)); clearInterval(refreshTimer); refreshTimer=null; jumpButton.hidden=true; if(open){ userNavigated=false; if (state.resumeToken && !state.conversation) {
+  const setOpen = open => { panel.hidden = !open; launcher.setAttribute('aria-expanded', String(open)); clearInterval(refreshTimer); refreshTimer=null; jumpButton.hidden=true; if(open){ userNavigated=false; if (state.resumeToken || state.conversation) {
     composer.hidden = true;
     ticket.hidden = true;
     body.innerHTML = '<p role="status">Abrindo seu atendimento…</p>';
     refreshChat(true);
-  } else if (state.conversation) refreshChat(true);
-  else renderHome();
+  } else renderHome();
   refreshTimer = setInterval(() => {
-    if (state.conversation && !panel.hidden) refreshChat(false);
+    if ((state.conversation || state.resumeToken) && !panel.hidden) refreshChat(false);
   }, 5000); } };
   document.querySelectorAll('.quote-chat-link').forEach(link=>link.addEventListener('click',event=>{event.preventDefault();setOpen(true)}));
   const renderHome = () => { composer.hidden = true; ticket.hidden = true; jumpButton.hidden=true; body.innerHTML = `<div class="chat-welcome"><img class="chat-mark" src="/assets/brand/jll-symbol-color.svg" width="320" height="320" alt=""><h2>Olá! Como podemos ajudar?</h2><p>Fale com nossa equipe sobre montagem de móveis e instalação de TV.</p><div class="chat-choice"><button type="button" data-action="new">Novo atendimento <span>→</span></button><button type="button" data-action="resume">Continuar atendimento <span>→</span></button></div>${state.conversation ? '<small class="chat-saved-note">Já existe um atendimento salvo neste dispositivo. Escolha “Continuar atendimento” para recuperá-lo.</small>' : ''}</div>`; };
@@ -109,8 +121,12 @@ document.querySelectorAll('details').forEach(item=>item.addEventListener('toggle
   const renderAttachment=message=>{const url=`/api/conversations/attachment?conversationId=${encodeURIComponent(state.conversation.id)}&messageId=${encodeURIComponent(message.id)}`;if(String(message.attachment_mime||'').toLowerCase()==='application/pdf')return `<a class="chat-file-message" href="${url}" target="_blank" rel="noopener"><span>PDF</span><strong>${escapeHtml(message.attachment_name||'Documento PDF')}</strong><small>Abrir documento</small></a>`;return `<button class="chat-image-message" type="button" data-image-url="${url}"><img src="${url}" alt="Imagem enviada na conversa" loading="lazy"></button>`};
   const renderConversation = () => { composer.hidden = false; ticket.hidden = false; ticket.textContent = `Atendimento #${state.conversation.ticketNumber}`; body.innerHTML = `<div class="chat-messages">${state.messages.map(message => { const senderType=String(message.sender_type||'').toUpperCase(); const senderClass=senderType==='ATENDENTE'?'from-attendant':senderType==='CLIENTE'?'from-client':'from-system'; const content = message.attachment_id ? renderAttachment(message) : renderMessageContent(message,senderType); const sender=senderType==='ATENDENTE'&&message.sender_name?`${escapeHtml(message.sender_name)} · `:''; return `<div class="chat-message ${senderClass}">${content}<small>${sender}${new Date(message.created_at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</small></div>`; }).join('')}</div>`; const scrollToLatest=()=>{body.scrollTo({top:body.scrollHeight,left:0,behavior:'auto'});jumpButton.hidden=true}; scrollToLatest();requestAnimationFrame(scrollToLatest);body.querySelectorAll('img').forEach(image=>image.addEventListener('load',scrollToLatest,{once:true})) };  const request = async (url, payload) => { const response = await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}); const data = await response.json().catch(()=>({})); if(!response.ok){ const error=new Error(data.error || 'Não foi possível concluir.'); error.status=response.status; throw error; } return data; };
   const loadMessages = async ({initial=false}={}) => { const previousKey=state.messages.map(message=>`${message.id||''}:${message.created_at||''}`).join('|'),previousQuote=JSON.stringify(state.quote||null),previousCount=state.messages.length;const token = state.resumeToken, conversation = state.conversation;
-    const data = await request('/api/conversations/resume', token ? {resumeToken: token} : {phone: conversation.phone});
+    if (!token && !conversation) return;
+    const data = await request('/api/conversations/resume', token
+      ? {resumeToken: token}
+      : {conversationId: conversation.id, phone: conversation.phone});
     if (token !== state.resumeToken || (conversation && conversation.id !== state.conversation?.id)) return;
+    state.resumeToken = null;
     const nextMessages=data.messages||[];const nextKey=nextMessages.map(message=>`${message.id||''}:${message.created_at||''}`).join('|');state.conversation=data.conversation;state.quote=data.quote||null;saveConversation();if(!initial&&previousKey===nextKey&&previousQuote===JSON.stringify(state.quote||null))return;state.messages=nextMessages;renderConversation({initial,showJump:!initial&&nextMessages.length>previousCount}); };
   el.addEventListener('click', async event => { const acceptButton=event.target.closest('[data-accept-quote]');if(acceptButton){acceptButton.disabled=true;acceptButton.textContent='Confirmando…';try{await request('/api/conversations/accept-quote',{conversationId:state.conversation.id,phone:state.conversation.phone});await loadMessages({initial:true})}catch(exception){acceptButton.disabled=false;acceptButton.textContent='Aceitar orçamento';window.jllToast?.(exception.message)||console.error(exception)}return} const imageButton=event.target.closest('.chat-image-message'); if(imageButton){ const viewer=document.createElement('div'); viewer.className='chat-image-viewer'; viewer.innerHTML=`<button type="button" aria-label="Fechar imagem">×</button><img src="${imageButton.dataset.imageUrl}" alt="Imagem ampliada">`; viewer.onclick=()=>viewer.remove(); document.body.appendChild(viewer); return; } const action = event.target.closest('[data-action]')?.dataset.action; if(action) return formView(action); if(event.target.closest('.chat-back')) return renderHome(); const submit = event.target.closest('[data-submit]'); if(!submit) return; const form = event.target.closest('.chat-form-view'); const error = form.querySelector('.chat-error'); submit.disabled = true; error.textContent = ''; try { const phone=form.querySelector('[name="customerPhone"]').value; if(submit.dataset.submit === 'resume'){ const data=await request('/api/conversations/resume',{phone}); state.resumeToken=null; state.conversation=data.conversation; state.messages=data.messages || []; state.quote=data.quote||null; saveConversation(); renderConversation({initial:true}); } else { const data=await request('/api/conversations/create',{name:form.querySelector('[name="customerName"]').value,phone}); if(data.existing){ error.textContent='Já existe um atendimento aberto para este telefone. Recuperar atendimento?'; const confirm=document.createElement('button'); confirm.type='button'; confirm.className='chat-primary'; confirm.textContent='Continuar atendimento'; confirm.onclick=async()=>{state.resumeToken=null;state.conversation=data.conversation; await loadMessages({initial:true});}; form.appendChild(confirm); } else { state.resumeToken=null; state.conversation=data.conversation; state.messages=[{sender_type:'system',body:data.message,created_at:new Date().toISOString()}]; state.quote=null; saveConversation(); jllConversions.trackNewConversation(data.conversation.id); renderConversation({initial:true}); } } } catch(exception){ error.textContent=exception.message; submit.disabled=false; if(submit.dataset.submit === 'resume' && exception.status === 404){ const phone=form.querySelector('[name="customerPhone"]').value; const newButton=document.createElement('button'); newButton.type='button'; newButton.className='chat-primary'; newButton.textContent='Abrir novo atendimento'; newButton.onclick=()=>{formView('new'); body.querySelector('[name="customerPhone"]').value=phone;}; form.appendChild(newButton); } } });
   const recordCustomerMessage = (conversationId, message) => {
